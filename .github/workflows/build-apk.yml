@@ -22,7 +22,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
 
       - name: Prepare Web Dir & Capacitor
         run: |
@@ -54,10 +54,9 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Force Landscape Orientation & Bypass Maven Rate Limit
+      - name: Force Landscape Orientation
         run: |
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="landscape"/g' android/app/src/main/AndroidManifest.xml
-          find android -name "*.gradle" -exec sed -i 's|mavenCentral()|maven { url "https://googleapis.com" }|g' {} +
 
       - name: Build Debug APK
         run: |
