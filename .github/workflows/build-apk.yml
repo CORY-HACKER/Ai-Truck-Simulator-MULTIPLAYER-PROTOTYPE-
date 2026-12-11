@@ -43,7 +43,7 @@ jobs:
               raise SystemExit("Multiplayer prototype marker not found; refusing to build without PeerJS.")
 
           if peerjs not in html:
-              html = html.replace(marker, peerjs + "\\n" + marker, 1)
+              html = html.replace(marker, peerjs + "\n" + marker, 1)
 
           path.write_text(html, encoding="utf-8")
           PY
