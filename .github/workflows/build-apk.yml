@@ -45,6 +45,55 @@ jobs:
           if peerjs not in html:
               html = html.replace(marker, peerjs + "\n" + marker, 1)
 
+          # Add bounded connection waits so a bad room code, unavailable
+          # signaling service, or interrupted Wi-Fi does not leave buttons stuck.
+          replacements = [
+              (
+                  "  var connection = null;\n  var role = '';",
+                  "  var connection = null;\n  var connectionTimer = null;\n  var peerTimer = null;\n  var role = '';"
+              ),
+              (
+                  "  function bindConnection(conn) {\n    if (connection && connection !== conn) {\n      try { connection.close(); } catch (e) {}\n    }\n    connection = conn;\n    conn.on('open', function () {",
+                  "  function bindConnection(conn) {\n    if (connectionTimer) window.clearTimeout(connectionTimer);\n    if (connection && connection !== conn) {\n      try { connection.close(); } catch (e) {}\n    }\n    connection = conn;\n    connectionTimer = window.setTimeout(function () {\n      if (connection === conn && !conn.open) {\n        setStatus('Connection timed out. Check both devices are on the same Wi-Fi with internet, then try again.');\n        try { conn.close(); } catch (e) {}\n      }\n    }, 15000);\n    conn.on('open', function () {\n      if (connectionTimer) window.clearTimeout(connectionTimer);\n      connectionTimer = null;"
+              ),
+              (
+                  "    conn.on('close', function () {\n      if (remoteDriving) exitRemoteTruck();",
+                  "    conn.on('close', function () {\n      if (connectionTimer) window.clearTimeout(connectionTimer);\n      connectionTimer = null;\n      if (remoteDriving) exitRemoteTruck();"
+              ),
+              (
+                  "    conn.on('error', function (err) {\n      setStatus('Connection error: ' + (err && err.type ? err.type : 'try again'));\n    });",
+                  "    conn.on('error', function (err) {\n      if (connectionTimer) window.clearTimeout(connectionTimer);\n      connectionTimer = null;\n      hostBtn.disabled = false;\n      joinBtn.disabled = false;\n      setStatus('Connection error: ' + (err && err.type ? err.type : 'try again'));\n    });"
+              ),
+              (
+                  "    setStatus('Creating room...');\n    hostBtn.disabled = true;\n    peer = new Peer(roomId);\n    peer.on('open', function (id) {",
+                  "    setStatus('Creating room...');\n    hostBtn.disabled = true;\n    peer = new Peer(roomId);\n    peerTimer = window.setTimeout(function () {\n      if (peer && !peer.open) {\n        setStatus('Could not create room. Check your internet connection and try again.');\n        hostBtn.disabled = false;\n        try { peer.destroy(); } catch (e) {}\n        peer = null;\n      }\n    }, 15000);\n    peer.on('open', function (id) {\n      if (peerTimer) window.clearTimeout(peerTimer);\n      peerTimer = null;"
+              ),
+              (
+                  "    peer.on('error', function (err) {\n      hostBtn.disabled = false;",
+                  "    peer.on('error', function (err) {\n      if (peerTimer) window.clearTimeout(peerTimer);\n      peerTimer = null;\n      hostBtn.disabled = false;"
+              ),
+              (
+                  "    joinBtn.disabled = true;\n    peer = new Peer();\n    peer.on('open', function () {\n      var conn = peer.connect(roomId, { reliable: true });",
+                  "    joinBtn.disabled = true;\n    peer = new Peer();\n    peerTimer = window.setTimeout(function () {\n      if (peer && !peer.open) {\n        setStatus('Could not reach the signaling service. Check internet and try again.');\n        joinBtn.disabled = false;\n        try { peer.destroy(); } catch (e) {}\n        peer = null;\n      }\n    }, 15000);\n    peer.on('open', function () {\n      if (peerTimer) window.clearTimeout(peerTimer);\n      peerTimer = null;\n      var conn = peer.connect(roomId, { reliable: true });"
+              ),
+              (
+                  "    peer.on('error', function (err) {\n      joinBtn.disabled = false;",
+                  "    peer.on('error', function (err) {\n      if (peerTimer) window.clearTimeout(peerTimer);\n      peerTimer = null;\n      joinBtn.disabled = false;"
+              ),
+              (
+                  "  function closePeer() {\n    if (connection) {",
+                  "  function closePeer() {\n    if (connectionTimer) window.clearTimeout(connectionTimer);\n    if (peerTimer) window.clearTimeout(peerTimer);\n    connectionTimer = peerTimer = null;\n    if (connection) {"
+              ),
+              (
+                  "When you enter the other truck, your steering, pedals and gear selections control that truck. The truck owner runs the physics.",
+                  "Both devices should use the same Wi-Fi with internet access for room signaling. When you enter the other truck, your steering, pedals and gear selections control that truck."
+              )
+          ]
+          for old, new in replacements:
+              if old not in html:
+                  raise SystemExit("Expected multiplayer code section not found; refusing to create an incomplete APK.")
+              html = html.replace(old, new, 1)
+
           path.write_text(html, encoding="utf-8")
           PY
 
